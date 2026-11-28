@@ -49,7 +49,7 @@ func TestExecutorAdapterPrepareAppliesPayloadDefaultsAndOverrides(t *testing.T) 
 			originalRequest := bytes.Clone(test.payload)
 			headers := http.Header{"X-Test": []string{"original"}}
 			metadata := map[string]any{"nested": map[string]any{"value": "original"}}
-			prepared, errPrepare := adapter.prepareExecutorCall(coreexecutor.Request{
+			prepared, errPrepare := adapter.prepareExecutorCall(context.Background(), coreexecutor.Request{
 				Model:    "native-model",
 				Format:   sdktranslator.FormatOpenAI,
 				Payload:  test.payload,
@@ -122,7 +122,7 @@ func TestExecutorAdapterPrepareUsesAliasHeadersAndRequestPath(t *testing.T) {
 				coreexecutor.RequestedModelMetadataKey: "client-alias",
 				coreexecutor.RequestPathMetadataKey:    test.path,
 			}
-			prepared, errPrepare := adapter.prepareExecutorCall(coreexecutor.Request{
+			prepared, errPrepare := adapter.prepareExecutorCall(context.Background(), coreexecutor.Request{
 				Model:   "upstream-model",
 				Format:  sdktranslator.FormatOpenAI,
 				Payload: payload,
@@ -169,7 +169,7 @@ func TestExecutorAdapterPrepareTranslatesOriginalForCrossFormatDefaults(t *testi
 	payload := []byte(`{"model":"native-model","messages":[{"role":"user","content":"hi"}]}`)
 	original := []byte(`{"model":"native-model","messages":[{"role":"user","content":"hi"}],"max_completion_tokens":700}`)
 
-	prepared, errPrepare := adapter.prepareExecutorCall(coreexecutor.Request{
+	prepared, errPrepare := adapter.prepareExecutorCall(context.Background(), coreexecutor.Request{
 		Model:   "native-model",
 		Format:  sdktranslator.FormatOpenAI,
 		Payload: payload,
