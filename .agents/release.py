@@ -98,6 +98,18 @@ def snapshot_base(target, refs):
     return bases[0], distance
 
 
+def contained_dev_snapshot(head, upstream_dev):
+    """Return the newest upstream dev commit in HEAD when it is past upstream main's merge-base."""
+    dev_bases = run("git", "merge-base", "--all", head, upstream_dev).splitlines()
+    main_bases = run("git", "merge-base", "--all", head, "upstream/main").splitlines()
+    if len(dev_bases) != 1 or len(main_bases) != 1:
+        return None
+    dev_base, main_base = dev_bases[0], main_bases[0]
+    if dev_base == main_base or not is_ancestor(main_base, dev_base):
+        return None
+    return dev_base
+
+
 def require_source(head, origin, expected=None):
     if head != origin or (expected is not None and head != expected):
         raise ValueError("source is unpushed or origin/source moved")
@@ -200,6 +212,11 @@ def inspect(expected=None):
             if run("git", "rev-parse", "refs/tags/" + existing) != run("git", "rev-parse", "refs/release-origin/" + existing):
                 raise ValueError(f"local/origin tag conflict: {existing}")
     upstream_dev = run("git", "rev-parse", "upstream/dev")
+    if not is_ancestor(upstream_dev, head):
+        # Upstream dev moved on after the last merge. A fork-only change on an
+        # earlier dev snapshot is numbered from the newest dev commit it
+        # contains, so the tag names exactly the upstream code inside it.
+        upstream_dev = contained_dev_snapshot(head, upstream_dev) or upstream_dev
     if is_ancestor(upstream_dev, head):
         base, distance = snapshot_base(upstream_dev, upstream_refs)
         if distance:

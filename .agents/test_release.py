@@ -274,6 +274,39 @@ class RepositoryTests(unittest.TestCase):
             (self.head, f"v7.3.6-dev.1.g{upstream_dev[:12]}-un.1"),
         )
 
+    def test_fork_fix_on_older_develop_snapshot_after_upstream_dev_moves(self):
+        run("git", "checkout", "-b", "upstream-dev", "v7.3.6")
+        run("git", "commit", "--allow-empty", "-m", "upstream development")
+        snapshot = run("git", "rev-parse", "HEAD")
+        run("git", "push", "upstream", "HEAD:dev")
+        run("git", "checkout", "main")
+        run("git", "merge", "--no-ff", snapshot, "-m", "merge upstream dev")
+        run("git", "push", "origin", "main")
+        first = run("git", "rev-parse", "HEAD")
+        self.assertEqual(inspect(), (first, f"v7.3.6-dev.1.g{snapshot[:12]}-un.1"))
+        tag = f"v7.3.6-dev.1.g{snapshot[:12]}-un.1"
+        run("git", "tag", tag)
+        run("git", "push", "origin", "refs/tags/" + tag)
+
+        # Upstream dev moves on; the fork ships a fix without merging it.
+        run("git", "checkout", "upstream-dev")
+        run("git", "commit", "--allow-empty", "-m", "newer upstream development")
+        run("git", "push", "upstream", "HEAD:dev")
+        run("git", "checkout", "main")
+        run("git", "commit", "--allow-empty", "-m", "fork fix")
+        run("git", "push", "origin", "main")
+        self.head = run("git", "rev-parse", "HEAD")
+
+        self.assertEqual(inspect(), (self.head, f"v7.3.6-dev.1.g{snapshot[:12]}-un.2"))
+
+    def test_fork_on_stable_release_ignores_newer_upstream_dev(self):
+        run("git", "checkout", "-b", "upstream-dev", "v7.3.6")
+        run("git", "commit", "--allow-empty", "-m", "upstream development")
+        run("git", "push", "upstream", "HEAD:dev")
+        run("git", "checkout", "main")
+
+        self.assertEqual(inspect(), (self.head, "v7.3.6-un.1"))
+
 
 if __name__ == "__main__":
     unittest.main()
