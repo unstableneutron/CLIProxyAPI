@@ -260,6 +260,8 @@ func MaskSensitiveHeaderValue(key, value string) string {
 	switch {
 	case isExtraAPIKeyAuthHeader(lowerKey):
 		return "[REDACTED]"
+	case lowerKey == "copilot-session-token":
+		return "[REDACTED]"
 	case strings.Contains(lowerKey, "authorization"):
 		return MaskAuthorizationHeader(value)
 	case strings.Contains(lowerKey, "api-key"),
