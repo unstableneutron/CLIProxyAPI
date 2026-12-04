@@ -52,6 +52,19 @@ func resetAntigravityCreditsRetryState() {
 	antigravityCreditsRefreshRegistries.Clear()
 }
 
+// resetAntigravityCreditsHintForTest clears the credits state and the global
+// credits hint of authID before and after a test. A fresh hint left by an earlier
+// run skips the quota probe that tests count.
+func resetAntigravityCreditsHintForTest(t *testing.T, authID string) {
+	t.Helper()
+	reset := func() {
+		resetAntigravityCreditsRetryState()
+		cliproxyauth.EvictAntigravityCreditsHint(authID)
+	}
+	reset()
+	t.Cleanup(reset)
+}
+
 func TestAntigravityCreditsCleanupDrainsRefresh(t *testing.T) {
 	resetAntigravityCreditsRetryState()
 	state := &antigravityCreditsHintRefreshState{}

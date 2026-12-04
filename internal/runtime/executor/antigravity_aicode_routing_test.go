@@ -3380,6 +3380,7 @@ func TestAntigravityAICodeCrossAliasCreditsFilterE2E(t *testing.T) {
 func TestAntigravity403FallbackHonorsAICodeEnabledCreditsFilterE2E(t *testing.T) {
 	resetAntigravityAICodeCaches()
 	t.Cleanup(resetAntigravityAICodeCaches)
+	resetAntigravityCreditsHintForTest(t, "fb-filter-aicode-ec")
 	t.Setenv("USE_AICODE", "")
 	t.Setenv("AICODE_ENDPOINT_URL", "")
 
@@ -3492,6 +3493,7 @@ func TestAntigravity403FallbackHonorsAICodeEnabledCreditsFilterE2E(t *testing.T)
 func TestAntigravity403FallbackHonorsOverrideAICodeEnabledCreditsEmptyE2E(t *testing.T) {
 	resetAntigravityAICodeCaches()
 	t.Cleanup(resetAntigravityAICodeCaches)
+	resetAntigravityCreditsHintForTest(t, "fb-override-aicode-ec-empty")
 	t.Setenv("USE_AICODE", "")
 	t.Setenv("AICODE_ENDPOINT_URL", "")
 
@@ -3625,6 +3627,7 @@ func TestAntigravity403FallbackHonorsOverrideAICodeEnabledCreditsEmptyE2E(t *tes
 func TestAntigravity403FallbackHonorsFilterAICodeEnabledCreditsIndexZeroE2E(t *testing.T) {
 	resetAntigravityAICodeCaches()
 	t.Cleanup(resetAntigravityAICodeCaches)
+	resetAntigravityCreditsHintForTest(t, "fb-filter-aicode-ec-idx0")
 	t.Setenv("USE_AICODE", "")
 	t.Setenv("AICODE_ENDPOINT_URL", "")
 
@@ -3896,6 +3899,7 @@ func TestAntigravityAICodeExplicitExperienceOverridePreservedWhenCreditsFiltered
 func TestAntigravity403FallbackPreservesConditionalExistPaidCreditsSuppressionE2E(t *testing.T) {
 	resetAntigravityAICodeCaches()
 	t.Cleanup(resetAntigravityAICodeCaches)
+	resetAntigravityCreditsHintForTest(t, "fb-cond-exist-suppress-credits")
 	t.Setenv("USE_AICODE", "")
 	t.Setenv("AICODE_ENDPOINT_URL", "")
 
