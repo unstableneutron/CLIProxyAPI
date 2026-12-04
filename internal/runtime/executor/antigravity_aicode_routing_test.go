@@ -3472,6 +3472,8 @@ func TestAntigravity403FallbackHonorsAICodeEnabledCreditsFilterE2E(t *testing.T)
 	if !errors.As(errExec, &refusal) || refusal.StatusCode() != http.StatusForbidden || errExec.Error() != denial {
 		t.Errorf("first Execute() error = %v, want original 403 denial", errExec)
 	}
+	// The quota probe runs in the background credits refresh; count after it ends.
+	waitForAntigravityCreditsRefreshForAuth(t, auth)
 	if totalCalls.Load() != 3 || v1AlphaCalls.Load() != 1 || v1InternalCalls.Load() != 0 {
 		t.Errorf("calls total=%d v1alpha=%d v1internal=%d, want 3/1/0 (token, quota, denial)", totalCalls.Load(), v1AlphaCalls.Load(), v1InternalCalls.Load())
 	}
@@ -3594,6 +3596,8 @@ func TestAntigravity403FallbackHonorsOverrideAICodeEnabledCreditsEmptyE2E(t *tes
 	if !errors.As(errExec, &refusal) || refusal.StatusCode() != http.StatusForbidden || errExec.Error() != denial {
 		t.Errorf("first Execute() error = %v, want original 403 denial", errExec)
 	}
+	// The quota probe runs in the background credits refresh; count after it ends.
+	waitForAntigravityCreditsRefreshForAuth(t, auth)
 	if totalCalls.Load() != 3 || v1AlphaCalls.Load() != 1 || v1InternalCalls.Load() != 0 {
 		t.Errorf("calls total=%d v1alpha=%d v1internal=%d, want 3/1/0 (token, quota, denial)", totalCalls.Load(), v1AlphaCalls.Load(), v1InternalCalls.Load())
 	}
@@ -3722,6 +3726,8 @@ func TestAntigravity403FallbackHonorsFilterAICodeEnabledCreditsIndexZeroE2E(t *t
 	if !errors.As(errExec, &refusal) || refusal.StatusCode() != http.StatusForbidden || errExec.Error() != denial {
 		t.Errorf("first Execute() error = %v, want original 403 denial", errExec)
 	}
+	// The quota probe runs in the background credits refresh; count after it ends.
+	waitForAntigravityCreditsRefreshForAuth(t, auth)
 	if totalCalls.Load() != 3 || v1AlphaCalls.Load() != 1 || v1InternalCalls.Load() != 0 {
 		t.Errorf("calls total=%d v1alpha=%d v1internal=%d, want 3/1/0 (token, quota, denial)", totalCalls.Load(), v1AlphaCalls.Load(), v1InternalCalls.Load())
 	}
@@ -4011,6 +4017,8 @@ func TestAntigravity403FallbackPreservesConditionalExistPaidCreditsSuppressionE2
 	if !errors.As(errExec, &refusal) || refusal.StatusCode() != http.StatusForbidden || errExec.Error() != denial {
 		t.Errorf("first Execute() error = %v, want original 403 denial", errExec)
 	}
+	// The quota probe runs in the background credits refresh; count after it ends.
+	waitForAntigravityCreditsRefreshForAuth(t, auth)
 	if totalCalls.Load() != 3 || v1AlphaCalls.Load() != 1 || v1InternalCalls.Load() != 0 {
 		t.Errorf("calls total=%d v1alpha=%d v1internal=%d, want 3/1/0 (token, quota, denial)", totalCalls.Load(), v1AlphaCalls.Load(), v1InternalCalls.Load())
 	}
