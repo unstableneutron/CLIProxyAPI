@@ -91,8 +91,11 @@ func TestAntigravityCallbackServerDuplicateRequestDoesNotBlock(t *testing.T) {
 		t.Fatalf("expected first callback result to be buffered in cbChan")
 	}
 
-	// Graceful shutdown must complete promptly without stalling on a blocked handler.
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	// Graceful shutdown must complete without stalling on a blocked handler. A blocked
+	// handler stalls forever, so the deadline only needs to be longer than Shutdown's
+	// idle-connection polling (up to 500ms per poll) under -race and machine load.
+	client.CloseIdleConnections()
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if errShutdown := srv.Shutdown(shutdownCtx); errShutdown != nil {
 		t.Fatalf("callback server shutdown stalled or failed: %v", errShutdown)
