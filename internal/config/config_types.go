@@ -309,6 +309,9 @@ const (
 
 // AntigravityConfig configures provider-wide Antigravity request behavior.
 type AntigravityConfig struct {
+	// Cloak sends the Antigravity identity prompt as the system instruction.
+	Cloak AntigravityCloakConfig `yaml:"cloak,omitempty" json:"cloak,omitempty"`
+
 	// SensitiveWords is a list of words to obfuscate with invisible combining grapheme joiners in system instructions.
 	SensitiveWords []string `yaml:"sensitive-words,omitempty" json:"sensitive-words,omitempty"`
 

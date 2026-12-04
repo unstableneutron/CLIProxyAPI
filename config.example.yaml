@@ -1337,6 +1337,10 @@ oauth:
 
     # Antigravity provider behavior.
     antigravity:
+      # cloak:                        # optional: send the Antigravity identity prompt as the system instruction
+      #   mode: "always"             # "never" (default) or "always"; the caller's system text moves into
+      #                               # a <user_rules> part at the start of the first user turn
+      #   system-prompt: ""           # optional: replaces the built-in Antigravity identity prompt
       # sensitive-words:              # optional: words to obfuscate with combining grapheme joiners (U+034F) in system instructions
       #   - "API"
       #   - "proxy"

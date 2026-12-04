@@ -115,11 +115,13 @@ func (e *AntigravityExecutor) obfuscateSensitiveWordsDoc(doc *ojson.Doc) bool {
 	if doc == nil {
 		return false
 	}
+	// Cloak first so sensitive-word rules apply to the final system instruction.
+	cloaked := e.cfg != nil && helps.ApplyAntigravityCloakDoc(doc, e.cfg.Antigravity.Cloak)
 	matcher := e.getSensitiveWordMatcher()
 	if matcher == nil {
-		return false
+		return cloaked
 	}
-	return helps.ObfuscateSensitiveWordsInSystemInstructionDoc(doc, matcher)
+	return helps.ObfuscateSensitiveWordsInSystemInstructionDoc(doc, matcher) || cloaked
 }
 
 // Each Antigravity credential gets its own HTTP/1.1 connection pool. Sessions routed

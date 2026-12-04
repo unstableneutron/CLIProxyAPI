@@ -120,6 +120,12 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	if oldCfg.QuotaExceeded.AntigravityCredits != newCfg.QuotaExceeded.AntigravityCredits {
 		changes = append(changes, fmt.Sprintf("quota-exceeded.antigravity-credits: %t -> %t", oldCfg.QuotaExceeded.AntigravityCredits, newCfg.QuotaExceeded.AntigravityCredits))
 	}
+	if oldCfg.Antigravity.Cloak.Enabled() != newCfg.Antigravity.Cloak.Enabled() {
+		changes = append(changes, fmt.Sprintf("antigravity.cloak.mode: %t -> %t", oldCfg.Antigravity.Cloak.Enabled(), newCfg.Antigravity.Cloak.Enabled()))
+	}
+	if oldCfg.Antigravity.Cloak.ResolvedSystemPrompt() != newCfg.Antigravity.Cloak.ResolvedSystemPrompt() {
+		changes = append(changes, "antigravity.cloak.system-prompt: updated")
+	}
 	if !reflect.DeepEqual(oldCfg.Antigravity.SensitiveWords, newCfg.Antigravity.SensitiveWords) {
 		changes = append(changes, fmt.Sprintf("antigravity.sensitive-words: %d -> %d", len(oldCfg.Antigravity.SensitiveWords), len(newCfg.Antigravity.SensitiveWords)))
 	}
