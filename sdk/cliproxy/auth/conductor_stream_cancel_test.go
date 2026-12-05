@@ -7,6 +7,7 @@ import (
 	"time"
 
 	cliproxyexecutor "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/executor"
+	coreusage "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/usage"
 )
 
 type canceledStreamResultHook struct {
@@ -95,5 +96,42 @@ func TestWrapStreamResultIgnoresCancellationErrorQueuedAfterCancelClose(t *testi
 	case res := <-hook.results:
 		t.Fatalf("cancellation artifact recorded result %+v", res)
 	default:
+	}
+}
+
+func TestWrapStreamResultKeepsSuccessWhenStatusErrorFollowsDeliveredTerminal(t *testing.T) {
+	baseCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctx, markDelivery := coreusage.WithStreamDelivery(baseCtx)
+	_ = coreusage.SupportStreamDelivery(ctx)
+	hook := &issue8816ResultCollectorHook{sigCh: make(chan Result, 4)}
+	manager := NewManager(nil, nil, hook)
+	auth := &Auth{ID: "canceled-stream-" + t.Name(), Provider: "canceled-stream", Status: StatusActive}
+	if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
+		t.Fatalf("Register() error = %v", errRegister)
+	}
+	remaining := make(chan cliproxyexecutor.StreamChunk)
+	result := manager.wrapStreamResult(ctx, auth, auth.Provider, "canceled-model", "canceled-model", nil,
+		[]cliproxyexecutor.StreamChunk{{Payload: []byte(`{"type":"response.completed"}`)}}, remaining, OAuthModelAliasResult{}, false, cliproxyexecutor.Options{}, 1)
+	if _, ok := <-result.Chunks; !ok {
+		t.Fatal("expected completed payload before cancel")
+	}
+	cancel()
+	drainCanceledStreamOutput(result)
+
+	// A teardown error after the client already received the terminal event must not
+	// turn the delivered response into a failure.
+	remaining <- cliproxyexecutor.StreamChunk{Err: &Error{HTTPStatus: http.StatusBadGateway, Message: "late teardown"}}
+	remaining <- cliproxyexecutor.StreamChunk{}
+	markDelivery(nil)
+	close(remaining)
+
+	select {
+	case <-hook.sigCh:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for stream outcome")
+	}
+	if results := hook.snapshot(); len(results) != 1 || !results[0].Success {
+		t.Fatalf("recorded outcomes = %+v, want exactly 1 success", results)
 	}
 }

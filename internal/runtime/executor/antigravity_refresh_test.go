@@ -207,17 +207,6 @@ func TestAntigravityRefresh_DeduplicatesConcurrentRefresh(t *testing.T) {
 	}
 }
 
-// waitForAntigravityCreditsRefreshForAuth waits for the background credits refresh
-// that a request queued for auth, so a test can count its quota probe.
-func waitForAntigravityCreditsRefreshForAuth(t *testing.T, auth *cliproxyauth.Auth) {
-	t.Helper()
-	if value, ok := antigravityCreditsHintRefreshByID.Load(antigravityCreditsRefreshKey(auth)); ok {
-		if state, ok := value.(*antigravityCreditsHintRefreshState); ok && state != nil {
-			waitForAntigravityCreditsRefresh(t, state)
-		}
-	}
-}
-
 func waitForAntigravityCreditsRefresh(t *testing.T, state *antigravityCreditsHintRefreshState) {
 	t.Helper()
 	state.mu.Lock()
