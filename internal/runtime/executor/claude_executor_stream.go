@@ -23,8 +23,8 @@ import (
 
 func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) (_ *cliproxyexecutor.StreamResult, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
-	if errExpand := expandClaudeResponsesCompaction(&req, &opts); errExpand != nil {
-		return nil, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
+	if errExpand := expandClaudeResponsesCompaction(ctx, &req, &opts); errExpand != nil {
+		return nil, compactionExpandError(errExpand)
 	}
 	if claudeResponsesCompactionRequested(req, opts) {
 		return e.executeClaudeCompactionStream(ctx, auth, req, opts)
@@ -221,6 +221,7 @@ func (e *ClaudeExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.A
 	if !explicitCacheMode {
 		normalizeCacheControlTTLDoc(doc)
 	}
+	normalizeCacheControlScopeDoc(doc)
 
 	// Extract betas from body and convert to header
 	var extraBetas []string

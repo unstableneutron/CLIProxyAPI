@@ -784,13 +784,16 @@ func normalizeAntigravityGeminiFunctionResponseRoles(rawJSON []byte) []byte {
 		hasOtherPart := false
 		parts.ForEach(func(_, part ojson.Result) bool {
 			partCount++
-			switch {
-			case part.Get("functionCall").Exists():
-				calls = append(calls, functionRef{id: part.Get("functionCall.id").String(), name: part.Get("functionCall.name").String()})
-			case part.Get("functionResponse").Exists():
-				responses = append(responses, functionRef{id: part.Get("functionResponse.id").String(), name: part.Get("functionResponse.name").String()})
+			fc, hasFC := antigravityPartFunctionCall(part)
+			fr, _, hasFR := antigravityPartFunctionResponse(part)
+			if hasFC {
+				calls = append(calls, functionRef{id: fc.Get("id").String(), name: fc.Get("name").String()})
+			}
+			if hasFR {
+				responses = append(responses, functionRef{id: fr.Get("id").String(), name: fr.Get("name").String()})
 				responseParts = append(responseParts, json.RawMessage(part.Raw))
-			default:
+			}
+			if !hasFC && !hasFR {
 				hasOtherPart = true
 				otherParts = append(otherParts, json.RawMessage(part.Raw))
 			}
@@ -946,8 +949,7 @@ func repairAntigravityGeminiFunctionResponseNames(rawJSON []byte) []byte {
 			return true
 		}
 		parts.ForEach(func(_, part ojson.Result) bool {
-			fc := part.Get("functionCall")
-			if fc.Exists() {
+			if fc, hasFC := antigravityPartFunctionCall(part); hasFC {
 				id := strings.TrimSpace(fc.Get("id").String())
 				name := strings.TrimSpace(fc.Get("name").String())
 				if id != "" && name != "" && name != "unknown" {
@@ -970,8 +972,8 @@ func repairAntigravityGeminiFunctionResponseNames(rawJSON []byte) []byte {
 			return true
 		}
 		parts.ForEach(func(partIdx, part ojson.Result) bool {
-			fr := part.Get("functionResponse")
-			if !fr.Exists() {
+			fr, frKey, hasFR := antigravityPartFunctionResponse(part)
+			if !hasFR {
 				return true
 			}
 			id := strings.TrimSpace(fr.Get("id").String())
@@ -983,10 +985,11 @@ func repairAntigravityGeminiFunctionResponseNames(rawJSON []byte) []byte {
 			if !ok {
 				return true
 			}
-			updatedPart, errSet := ojson.SetBytes([]byte(part.Raw), "functionResponse.name", realName)
-			if errSet != nil {
+			partDoc := ojson.NewDoc([]byte(part.Raw))
+			if errSet := partDoc.Set(frKey+".name", realName); errSet != nil {
 				return true
 			}
+			updatedPart := partDoc.Bytes()
 			start := part.Index
 			end := start + len(part.Raw)
 			if start < 0 || end < start || end > len(rawJSON) || !bytes.Equal(rawJSON[start:end], []byte(part.Raw)) {
@@ -1140,6 +1143,19 @@ func logAntigravitySignatureStrip(before, after int, stage, reason string) {
 
 // Identifier returns the executor identifier.
 func (e *AntigravityExecutor) Identifier() string { return antigravityAuthType }
+
+// SupportsAntigravityCrossAccountSignatureScrubbing reports that AntigravityExecutor
+// scrubs foreign thought signatures and enforces post-finalize signature ownership
+// before sending requests upstream.
+func (*AntigravityExecutor) SupportsAntigravityCrossAccountSignatureScrubbing() bool {
+	return true
+}
+
+// ReportsAntigravityBusinessAttempt reports that AntigravityExecutor explicitly
+// records business upstream execution attempts at the HTTP dispatch boundary.
+func (*AntigravityExecutor) ReportsAntigravityBusinessAttempt() bool {
+	return true
+}
 
 // PrepareRequest injects Antigravity credentials into the outgoing HTTP request.
 func (e *AntigravityExecutor) PrepareRequest(req *http.Request, auth *cliproxyauth.Auth) error {
