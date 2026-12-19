@@ -88,17 +88,23 @@ func TestPluginDenialCooldownIsolationAndRecovery(t *testing.T) {
 				if state == nil {
 					t.Fatal("missing model state")
 				}
+				// Credential-scoped results date the cooldown with AccountEventAt; upstream
+				// keeps UpdatedAt as the model execution time for those results.
+				at := state.AccountEventAt
+				if at.IsZero() {
+					at = state.UpdatedAt
+				}
 				if disabled {
 					if !state.NextRetryAfter.IsZero() {
 						t.Fatal("disabled cooling acquired deadline")
 					}
-					if blocked, _, _ := isAuthBlockedForModel(a, "model-x", state.UpdatedAt); blocked {
+					if blocked, _, _ := isAuthBlockedForModel(a, "model-x", at); blocked {
 						t.Fatal("disabled cooling blocked credential")
 					}
 					return
 				}
-				if !state.NextRetryAfter.Equal(state.UpdatedAt.Add(tc.delay)) {
-					t.Fatalf("cooldown duration = %v, want %v", state.NextRetryAfter.Sub(state.UpdatedAt), tc.delay)
+				if !state.NextRetryAfter.Equal(at.Add(tc.delay)) {
+					t.Fatalf("cooldown duration = %v, want %v", state.NextRetryAfter.Sub(at), tc.delay)
 				}
 				if blocked, _, _ := isAuthBlockedForModel(a, "model-x", state.NextRetryAfter.Add(-time.Nanosecond)); !blocked {
 					t.Fatal("denied pair eligible before expiry")
@@ -106,18 +112,18 @@ func TestPluginDenialCooldownIsolationAndRecovery(t *testing.T) {
 				if blocked, _, _ := isAuthBlockedForModel(a, "model-x", state.NextRetryAfter); blocked {
 					t.Fatal("denied pair still blocked at expiry")
 				}
-				if blocked, _, _ := isAuthBlockedForModel(a, "model-y", state.UpdatedAt); blocked {
+				if blocked, _, _ := isAuthBlockedForModel(a, "model-y", at); blocked {
 					t.Fatal("unrelated model blocked")
 				}
 				for _, id := range []string{"other-account", "rotated-account"} {
 					other, _ := m.GetByID(id)
-					if blocked, _, _ := isAuthBlockedForModel(other, "model-x", state.UpdatedAt); blocked {
+					if blocked, _, _ := isAuthBlockedForModel(other, "model-x", at); blocked {
 						t.Fatal("other credential blocked")
 					}
 				}
 				m.MarkResult(ctx, Result{AuthID: a.ID, Provider: a.Provider, Model: "model-x", Success: true})
 				a, _ = m.GetByID(a.ID)
-				if blocked, _, _ := isAuthBlockedForModel(a, "model-x", state.UpdatedAt); blocked {
+				if blocked, _, _ := isAuthBlockedForModel(a, "model-x", at); blocked {
 					t.Fatal("success did not clear denial")
 				}
 			})

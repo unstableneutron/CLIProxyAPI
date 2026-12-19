@@ -158,15 +158,17 @@ type homeErrorEnvelope struct {
 }
 
 type homeErrorDetail struct {
-	Type         string `json:"type"`
-	Message      string `json:"message"`
-	Code         string `json:"code,omitempty"`
-	Retryable    bool   `json:"retryable,omitempty"`
-	RetryAfterMS int64  `json:"retry_after_ms,omitempty"`
-	RequestRetry *int   `json:"request_retry,omitempty"`
+	BlockingReasons CredentialBlockingSummary `json:"blocking_reasons,omitempty"`
+	Type            string                    `json:"type"`
+	Message         string                    `json:"message"`
+	Code            string                    `json:"code,omitempty"`
+	Retryable       bool                      `json:"retryable,omitempty"`
+	RetryAfterMS    int64                     `json:"retry_after_ms,omitempty"`
+	RequestRetry    *int                      `json:"request_retry,omitempty"`
 }
 
 type homeDispatchRetryAfterError struct {
+	CredentialBlockingSummary
 	cause           *Error
 	retryAfter      time.Duration
 	requestRetry    int
@@ -181,6 +183,7 @@ type homeRetryRoundExhaustedError struct {
 	retryAfter    time.Duration
 	hasRetryAfter bool
 	retryNow      bool
+	modelCooldown bool
 }
 
 func (e *homeRetryRoundExhaustedError) Error() string {
@@ -205,14 +208,22 @@ func (e *homeRetryRoundExhaustedError) RetryAfter() *time.Duration {
 	return &value
 }
 
+func (e *homeRetryRoundExhaustedError) IsModelCooldown() bool {
+	return e != nil && e.modelCooldown && statusCodeFromError(e.cause) == http.StatusTooManyRequests
+}
+
 func markHomeRetryRoundExhausted(err error, retryAfter *time.Duration, retryNow bool) error {
+	return markHomeRetryRoundExhaustedWithCooldown(err, retryAfter, retryNow, false)
+}
+
+func markHomeRetryRoundExhaustedWithCooldown(err error, retryAfter *time.Duration, retryNow bool, modelCooldown bool) error {
 	if err == nil {
 		return nil
 	}
 	upstreamAttempt := hasUpstreamExecutionAttempt(err)
 	upstreamProvider := upstreamAttemptProviderFromError(err)
 	err = unwrapUpstreamExecutionAttempt(err)
-	marked := &homeRetryRoundExhaustedError{cause: err, retryNow: retryNow}
+	marked := &homeRetryRoundExhaustedError{cause: err, retryNow: retryNow, modelCooldown: modelCooldown}
 	if retryAfter != nil {
 		marked.retryAfter = *retryAfter
 		marked.hasRetryAfter = true
@@ -706,7 +717,7 @@ func (m *Manager) retainedHomeSessionSelection(ctx context.Context, opts cliprox
 }
 
 func (m *Manager) predictedHomeConcurrencyModel(auth *Auth, routeModel string) (string, bool) {
-	requestedModel := rewriteModelForAuth(routeModel, auth)
+	requestedModel := RewriteModelForAuth(routeModel, auth)
 	aliasResult := m.resolveExecutionAliasResultForRequested(auth, requestedModel)
 	upstreamModel := executionAliasPoolModel(auth, requestedModel, aliasResult)
 	if pool := m.resolveOpenAICompatUpstreamModelPool(auth, upstreamModel); len(pool) != 0 {
@@ -897,7 +908,7 @@ func (m *Manager) bindHomeSelectionRuntimeAuth(ctx context.Context, opts cliprox
 		return nil
 	}
 	selectionAuth := selection.CloneAuth()
-	if selectionAuth == nil || !authWebsocketsEnabled(selectionAuth) {
+	if selectionAuth == nil || !AuthWebsocketsEnabled(selectionAuth) {
 		return nil
 	}
 	sessionID := homeExecutionSessionIDFromMetadata(opts.Metadata)
@@ -1009,7 +1020,7 @@ func (m *Manager) rememberHomeRuntimeAuth(sessionID string, auth *Auth) {
 	if auth != nil {
 		authID = strings.TrimSpace(auth.ID)
 	}
-	if m == nil || auth == nil || sessionID == "" || authID == "" || !authWebsocketsEnabled(auth) {
+	if m == nil || auth == nil || sessionID == "" || authID == "" || !AuthWebsocketsEnabled(auth) {
 		return
 	}
 	m.mu.Lock()
@@ -1035,7 +1046,7 @@ func (m *Manager) homeRuntimeAuthByID(sessionID string, authID string) (*Auth, P
 	sessionAuths := m.homeRuntimeAuths[sessionID]
 	auth := sessionAuths[authID]
 	m.mu.RUnlock()
-	if auth == nil || !authWebsocketsEnabled(auth) {
+	if auth == nil || !AuthWebsocketsEnabled(auth) {
 		return nil, nil, "", false
 	}
 	logicalProvider := strings.ToLower(strings.TrimSpace(auth.Provider))
@@ -3378,6 +3389,7 @@ func (m *Manager) tryAntigravityCreditsExecuteCandidates(ctx context.Context, re
 			}
 			creditsCtx = refreshExecCtx(creditsCtx)
 			executionSeq := m.nextExecutionSeq()
+			attemptStart := time.Now()
 			resp, errExec := c.executor.Execute(creditsCtx, c.auth, execReq, execOpts)
 			syncActiveAuth()
 			errExec = markUpstreamExecutionAttemptFromContext(creditsCtx, errExec)
@@ -3399,6 +3411,7 @@ func (m *Manager) tryAntigravityCreditsExecuteCandidates(ctx context.Context, re
 					didRefreshOnUnauthorized = true
 					creditsCtx = refreshExecCtx(m.newUpstreamAttemptContext(creditsCtx))
 					executionSeq = m.nextExecutionSeq()
+					attemptStart = time.Now()
 					resp, errExec = c.executor.Execute(creditsCtx, c.auth, execReq, execOpts)
 					syncActiveAuth()
 					errExec = markUpstreamExecutionAttemptFromContext(creditsCtx, errExec)
@@ -3410,7 +3423,7 @@ func (m *Manager) tryAntigravityCreditsExecuteCandidates(ctx context.Context, re
 			if errCancel := claudeOAuthRequestCancellation(creditsCtx, c.auth, errExec); errCancel != nil {
 				return cliproxyexecutor.Response{}, false, errCancel
 			}
-			result := Result{AuthID: c.auth.ID, Provider: c.provider, Model: resultModel, RouteModel: routeModel, Success: errExec == nil, CompletedResponse: errExec == nil && !resp.Incomplete && isCompletedExecutionPayload(resp.Payload), Options: execOpts, AccessToken: authAccessTokenForRequest(creditsCtx, c.auth, execOpts.Headers), RefreshToken: authRefreshToken(c.auth), CredentialVersion: c.auth.CredentialVersion, RegistrationEpoch: c.auth.RegistrationEpoch, ExecutionSeq: executionSeq}
+			result := Result{AuthID: c.auth.ID, Provider: c.provider, Model: resultModel, RouteModel: routeModel, Success: errExec == nil, CompletedResponse: errExec == nil && !resp.Incomplete && isCompletedExecutionPayload(resp.Payload), Options: execOpts, startedAt: attemptStart, AccessToken: authAccessTokenForRequest(creditsCtx, c.auth, execOpts.Headers), RefreshToken: authRefreshToken(c.auth), CredentialVersion: c.auth.CredentialVersion, RegistrationEpoch: c.auth.RegistrationEpoch, ExecutionSeq: executionSeq}
 			if errExec != nil {
 				result.Error = resultErrorFromError(errExec)
 				if ra := retryAfterFromError(errExec); ra != nil {
