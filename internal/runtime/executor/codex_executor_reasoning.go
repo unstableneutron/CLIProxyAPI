@@ -23,6 +23,7 @@ import (
 )
 
 type codexReasoningReplayScope struct {
+	persistent         *helps.CodexPersistentTurn
 	modelName          string
 	sessionKey         string
 	requestFingerprint string
@@ -48,14 +49,18 @@ func applyCodexReasoningReplayCacheRequired(ctx context.Context, from sdktransla
 }
 
 func applyCodexReasoningReplayCacheRequiredDoc(ctx context.Context, from sdktranslator.Format, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, doc *ojson.Doc) (codexReasoningReplayScope, bool, error) {
-	scope := codexReasoningReplayScopeFromRequestDoc(ctx, from, req, opts, doc)
+	return applyCodexReasoningReplayCacheRequiredDocWithItems(ctx, from, req, opts, doc, nil)
+}
+
+func applyCodexReasoningReplayCacheRequiredDocWithItems(ctx context.Context, from sdktranslator.Format, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, doc *ojson.Doc, inputItems []ojson.Result) (codexReasoningReplayScope, bool, error) {
+	scope := codexReasoningReplayScopeFromRequestDocWithItems(ctx, from, req, opts, doc, inputItems)
 	return applyCodexReasoningReplayScopeRequiredDoc(ctx, scope, doc)
 }
 
-// applyCodexReasoningReplayCacheForAuthRequiredDoc scopes replay state to the
-// selected auth so encrypted reasoning never crosses Codex accounts.
-func applyCodexReasoningReplayCacheForAuthRequiredDoc(ctx context.Context, auth *cliproxyauth.Auth, from sdktranslator.Format, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, doc *ojson.Doc) (codexReasoningReplayScope, bool, error) {
-	scope := codexReasoningReplayScopeForAuth(codexReasoningReplayScopeFromRequestDoc(ctx, from, req, opts, doc), auth)
+// applyCodexReasoningReplayCacheForAuthRequiredDocWithItems scopes replay state
+// to the selected auth so encrypted reasoning never crosses Codex accounts.
+func applyCodexReasoningReplayCacheForAuthRequiredDocWithItems(ctx context.Context, auth *cliproxyauth.Auth, from sdktranslator.Format, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, doc *ojson.Doc, inputItems []ojson.Result) (codexReasoningReplayScope, bool, error) {
+	scope := codexReasoningReplayScopeForAuth(codexReasoningReplayScopeFromRequestDocWithItems(ctx, from, req, opts, doc, inputItems), auth)
 	return applyCodexReasoningReplayScopeRequiredDoc(ctx, scope, doc)
 }
 
@@ -97,6 +102,10 @@ func codexReasoningReplayScopeFromRequest(ctx context.Context, from sdktranslato
 }
 
 func codexReasoningReplayScopeFromRequestDoc(ctx context.Context, from sdktranslator.Format, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, doc *ojson.Doc) codexReasoningReplayScope {
+	return codexReasoningReplayScopeFromRequestDocWithItems(ctx, from, req, opts, doc, nil)
+}
+
+func codexReasoningReplayScopeFromRequestDocWithItems(ctx context.Context, from sdktranslator.Format, req cliproxyexecutor.Request, opts cliproxyexecutor.Options, doc *ojson.Doc, inputItems []ojson.Result) codexReasoningReplayScope {
 	if !codexReasoningReplayEnabledForSource(from) || doc == nil {
 		return codexReasoningReplayScope{}
 	}
@@ -104,7 +113,9 @@ func codexReasoningReplayScopeFromRequestDoc(ctx context.Context, from sdktransl
 	if modelName == "" {
 		modelName = thinking.ParseSuffix(req.Model).ModelName
 	}
-	inputItems := doc.Get("input").Array()
+	if inputItems == nil {
+		inputItems = doc.Get("input").Array()
+	}
 	return codexReasoningReplayScope{
 		modelName:          modelName,
 		sessionKey:         codexReasoningReplaySessionKeyDoc(ctx, from, req, opts, doc),
@@ -893,6 +904,7 @@ func cacheCodexReasoningReplayFromCompleted(scope codexReasoningReplayScope, com
 }
 
 func cacheCodexReasoningReplayFromCompletedWithContext(ctx context.Context, scope codexReasoningReplayScope, completedData []byte) {
+	scope.persistent.RememberToolCall(completedData)
 	if !scope.valid() {
 		return
 	}
